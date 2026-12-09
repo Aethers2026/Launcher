@@ -1,0 +1,79 @@
+name: CI Firmware Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "PlatformIO environment from platformio.ini / boards/*.ini"
+        required: true
+        default: "m5stack-cardputer"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'm5stack-cardputer' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      PIO_ENV: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'm5stack-cardputer' }}
+
+    steps:
+      - name: Checkout repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --upgrade platformio
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/cache
+            .pio/core
+            .pio/libdeps
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini', 'boards/**/*.ini', '.gitmodules') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "Building PlatformIO environment: ${PIO_ENV}"
+          pio run -e "${PIO_ENV}"
+
+      - name: Upload firmware binaries
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Launcher-${{ env.PIO_ENV }}-${{ github.sha }}
+          path: |
+            .pio/build/**/*.bin
+          if-no-files-found: warn
+          retention-days: 14
