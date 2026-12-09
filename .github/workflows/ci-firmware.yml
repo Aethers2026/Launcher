@@ -12,7 +12,7 @@ on:
       environment:
         description: "PlatformIO environment from platformio.ini / boards/*.ini"
         required: true
-        default: "m5stack-cardputer"
+        default: "Aether-Launcher-Board"
         type: string
 
 permissions:
